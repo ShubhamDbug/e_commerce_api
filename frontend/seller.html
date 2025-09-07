@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>PyStore — Seller</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-white min-h-screen">
+  <div class="max-w-5xl mx-auto p-6 space-y-6">
+    <header class="flex items-center justify-between">
+      <h1 class="text-2xl font-bold">Seller Console</h1>
+      <a class="text-blue-600 underline" href="index.html">Home</a>
+    </header>
+
+    <section class="grid md:grid-cols-2 gap-6">
+      <div class="p-4 bg-slate-50 rounded-xl space-y-3">
+        <h2 class="font-semibold">Register seller</h2>
+        <div class="flex gap-2">
+          <input id="sName" class="border rounded px-3 py-2 flex-1" placeholder="Seller name"/>
+          <button id="btnCreateSeller" class="px-3 py-2 bg-blue-600 text-white rounded">Create</button>
+        </div>
+        <div id="sOut" class="text-sm"></div>
+      </div>
+
+      <div class="p-4 bg-slate-50 rounded-xl space-y-3">
+        <h2 class="font-semibold">Create product</h2>
+        <div class="grid grid-cols-4 gap-2">
+          <input id="pName" class="col-span-2 border rounded px-3 py-2" placeholder="Product name"/>
+          <input id="pPrice" type="number" step="0.01" class="border rounded px-3 py-2" placeholder="Price"/>
+          <input id="pQty" type="number" class="border rounded px-3 py-2" placeholder="Qty"/>
+          <input id="pSellerId" type="number" class="border rounded px-3 py-2 col-span-2" placeholder="Seller ID (optional)"/>
+          <button id="btnCreateProduct" class="px-3 py-2 bg-emerald-600 text-white rounded col-span-2">Create</button>
+        </div>
+      </div>
+
+      <div class="p-4 bg-slate-50 rounded-xl space-y-3">
+        <h2 class="font-semibold">Restock</h2>
+        <div class="grid grid-cols-3 gap-2">
+          <input id="rPid" type="number" class="border rounded px-3 py-2" placeholder="Product ID"/>
+          <input id="rDelta" type="number" class="border rounded px-3 py-2" placeholder="Δ quantity (+/-)"/>
+          <button id="btnRestock" class="px-3 py-2 bg-slate-800 text-white rounded">Apply</button>
+        </div>
+      </div>
+
+      <div class="p-4 bg-slate-50 rounded-xl space-y-3">
+        <h2 class="font-semibold">Browse products & sellers</h2>
+        <div id="productsList" class="text-sm space-y-2"></div>
+        <div class="space-x-2">
+          <button id="btnListProducts" class="px-3 py-2 bg-slate-700 text-white rounded">Refresh products</button>
+          <button id="btnListSellers" class="px-3 py-2 bg-purple-700 text-white rounded">List sellers</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="p-4 bg-black text-green-300 rounded-xl">
+      <h2 class="font-semibold mb-2 text-white">Output</h2>
+      <pre id="out" class="whitespace-pre-wrap text-sm"></pre>
+    </section>
+  </div>
+
+<script>
+const API = (path, opts={}) => fetch(`http://localhost:8085${path}`, {
+  headers: { "Content-Type": "application/json" },
+  ...opts
+}).then(async r => {
+  if (!r.ok) {
+    const body = await r.json().catch(()=>({detail:r.statusText}));
+    throw new Error(body.detail || r.statusText);
+  }
+  return r.json();
+});
+
+const out = document.getElementById('out');
+const println = (x) => out.textContent = JSON.stringify(x, null, 2);
+
+document.getElementById('btnCreateSeller').onclick = async () => {
+  const name = document.getElementById('sName').value.trim();
+  try {
+    const res = await API('/sellers', { method:'POST', body: JSON.stringify({name})});
+    println(res);
+    document.getElementById('sOut').textContent = `Registered seller #${res.id} (${res.name})`;
+  } catch(e){ println({error:e.message}); }
+};
+
+document.getElementById('btnCreateProduct').onclick = async () => {
+  const name = document.getElementById('pName').value.trim();
+  const price = parseFloat(document.getElementById('pPrice').value || 0);
+  const quantity = parseInt(document.getElementById('pQty').value || 0, 10);
+  const sid = document.getElementById('pSellerId').value ? parseInt(document.getElementById('pSellerId').value, 10) : null;
+  try {
+    const res = await API('/products', { method:'POST', body: JSON.stringify({name, price, quantity, seller_id: sid})});
+    println(res);
+  } catch(e){ println({error:e.message}); }
+};
+
+document.getElementById('btnRestock').onclick = async () => {
+  const pid = parseInt(document.getElementById('rPid').value || 0, 10);
+  const delta = parseInt(document.getElementById('rDelta').value || 0, 10);
+  try { println(await API(`/products/${pid}/restock`, {method:'POST', body: JSON.stringify({delta})})); }
+  catch(e){ println({error:e.message}); }
+};
+
+async function loadProducts() {
+  try {
+    const products = await API('/products');
+    const productsHtml = products.map(p => 
+      `<div class="p-2 border rounded">
+        #${p.id}: ${p.name} - $${p.price} (${p.quantity} available)
+        ${p.seller_id ? `<span class="text-slate-500">Seller #${p.seller_id}</span>` : ''}
+       </div>`
+    ).join('');
+    document.getElementById('productsList').innerHTML = productsHtml;
+  } catch(e) {
+    document.getElementById('productsList').innerHTML = `<div class="text-red-500">Error loading products: ${e.message}</div>`;
+  }
+}
+
+// Modify the existing button handler
+document.getElementById('btnListProducts').onclick = async () => {
+  try { 
+    await loadProducts();
+    println(await API('/products')); 
+  } catch(e){ 
+    println({error:e.message}); 
+  }
+};
+
+// Load products when page loads
+window.addEventListener('load', loadProducts);
+</script>
+</body>
+</html>

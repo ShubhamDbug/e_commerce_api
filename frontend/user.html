@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>PyStore — User</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-white min-h-screen">
+  <div class="max-w-5xl mx-auto p-6 space-y-6">
+    <header class="flex items-center justify-between">
+      <h1 class="text-2xl font-bold">User Console</h1>
+      <a class="text-blue-600 underline" href="index.html">Home</a>
+    </header>
+
+    <section class="grid md:grid-cols-2 gap-6">
+      <div class="p-4 bg-slate-50 rounded-xl space-y-3">
+        <h2 class="font-semibold">Create user</h2>
+        <div class="grid grid-cols-3 gap-2">
+          <input id="uName" class="col-span-2 border rounded px-3 py-2" placeholder="Name"/>
+          <input id="uBal" type="number" class="border rounded px-3 py-2" placeholder="Balance"/>
+        </div>
+        <button id="btnCreateUser" class="px-3 py-2 bg-blue-600 text-white rounded">Create</button>
+        <div id="uOut" class="text-sm text-slate-700"></div>
+      </div>
+
+      <div class="p-4 bg-slate-50 rounded-xl space-y-3">
+        <h2 class="font-semibold">Add to cart</h2>
+        <div class="grid grid-cols-3 gap-2">
+          <input id="cUid" type="number" class="border rounded px-3 py-2" placeholder="User ID"/>
+          <input id="cPid" type="number" class="border rounded px-3 py-2" placeholder="Product ID"/>
+          <input id="cQty" type="number" class="border rounded px-3 py-2" placeholder="Qty"/>
+        </div>
+        <button id="btnAddCart" class="px-3 py-2 bg-emerald-600 text-white rounded">Add</button>
+      </div>
+
+      <div class="p-4 bg-slate-50 rounded-xl space-y-3">
+        <h2 class="font-semibold">View products</h2>
+        <div id="productsList" class="text-sm space-y-2"></div>
+        <button id="btnListProducts" class="px-3 py-2 bg-slate-800 text-white rounded">Refresh products</button>
+      </div>
+
+      <div class="p-4 bg-slate-50 rounded-xl space-y-3">
+        <h2 class="font-semibold">View cart / quote / buy</h2>
+        <div class="grid grid-cols-3 gap-2">
+          <input id="qUid" type="number" class="border rounded px-3 py-2" placeholder="User ID"/>
+          <button id="btnCart" class="px-3 py-2 bg-slate-700 text-white rounded">Cart</button>
+          <button id="btnQuote" class="px-3 py-2 bg-indigo-700 text-white rounded">Quote</button>
+        </div>
+        <button id="btnBuy" class="px-3 py-2 bg-pink-600 text-white rounded">Buy (from cart)</button>
+      </div>
+
+      <div class="p-4 bg-slate-50 rounded-xl space-y-3">
+        <h2 class="font-semibold">Orders</h2>
+        <div class="flex gap-2">
+          <input id="oUid" type="number" class="border rounded px-3 py-2" placeholder="User ID"/>
+          <button id="btnOrders" class="px-3 py-2 bg-purple-700 text-white rounded">List orders</button>
+        </div>
+      </div>
+    </section>
+
+    <section class="p-4 bg-black text-green-300 rounded-xl">
+      <h2 class="font-semibold mb-2 text-white">Output</h2>
+      <pre id="out" class="whitespace-pre-wrap text-sm"></pre>
+    </section>
+  </div>
+
+<script>
+const API = (path, opts={}) => fetch(`http://localhost:8085${path}`, {
+  headers: { "Content-Type": "application/json" },
+  ...opts
+}).then(async r => {
+  if (!r.ok) {
+    const body = await r.json().catch(()=>({detail:r.statusText}));
+    throw new Error(body.detail || r.statusText);
+  }
+  return r.json();
+});
+
+const out = document.getElementById('out');
+const println = (x) => out.textContent = JSON.stringify(x, null, 2);
+
+document.getElementById('btnCreateUser').onclick = async () => {
+  const name = document.getElementById('uName').value.trim();
+  const bal = parseFloat(document.getElementById('uBal').value || 0);
+  try {
+    const res = await API('/users', { method:'POST', body: JSON.stringify({name, balance: bal})});
+    println(res);
+    document.getElementById('uOut').textContent = `Created user #${res.id} (${res.name})`;
+  } catch(e){ println({error:e.message}); }
+};
+
+async function loadProducts() {
+  try {
+    const products = await API('/products');
+    const productsHtml = products.map(p => 
+      `<div class="p-2 border rounded">
+        #${p.id}: ${p.name} - $${p.price} (${p.quantity} available)
+       </div>`
+    ).join('');
+    document.getElementById('productsList').innerHTML = productsHtml;
+  } catch(e) {
+    document.getElementById('productsList').innerHTML = `<div class="text-red-500">Error loading products: ${e.message}</div>`;
+  }
+}
+
+// Modify the existing button handler
+document.getElementById('btnListProducts').onclick = async () => {
+  try { 
+    await loadProducts();
+    println(await API('/products')); 
+  } catch(e){ 
+    println({error:e.message}); 
+  }
+};
+
+document.getElementById('btnAddCart').onclick = async () => {
+  const user_id = parseInt(document.getElementById('cUid').value || 0, 10);
+  const product_id = parseInt(document.getElementById('cPid').value || 0, 10);
+  const quantity = parseInt(document.getElementById('cQty').value || 0, 10);
+  try { println(await API('/cart/add', {method:'POST', body: JSON.stringify({user_id, product_id, quantity})})); }
+  catch(e){ println({error:e.message}); }
+};
+
+document.getElementById('btnCart').onclick = async () => {
+  const uid = document.getElementById('qUid').value;
+  try { println(await API(`/cart/${uid}`)); } catch(e){ println({error:e.message}); }
+};
+
+document.getElementById('btnQuote').onclick = async () => {
+  const user_id = parseInt(document.getElementById('qUid').value || 0, 10);
+  try { println(await API('/quote', {method:'POST', body: JSON.stringify({user_id})})); }
+  catch(e){ println({error:e.message}); }
+};
+
+document.getElementById('btnBuy').onclick = async () => {
+  const user_id = parseInt(document.getElementById('qUid').value || 0, 10);
+  try { println(await API('/buy', {method:'POST', body: JSON.stringify({user_id})})); }
+  catch(e){ println({error:e.message}); }
+};
+
+document.getElementById('btnOrders').onclick = async () => {
+  const uid = document.getElementById('oUid').value;
+  try { println(await API(`/orders/${uid}`)); } catch(e){ println({error:e.message}); }
+};
+
+// Load products when page loads
+window.addEventListener('load', loadProducts);
+</script>
+</body>
+</html>

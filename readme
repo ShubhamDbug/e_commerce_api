@@ -1,0 +1,70 @@
+# Create a venv (you can reuse the bundled one if you want, but fresh is cleaner)
+python -m venv .venv
+
+# Activate it
+.\.venv\Scripts\Activate.ps1
+
+# (If PowerShell blocks activation, run once:)
+# Set-ExecutionPolicy -Scope Process -ExecutionPolicy RemoteSigned
+
+
+# then run this 
+uvicorn server:app --host 0.0.0.0 --port 8085 --reload
+
+# frontend on 
+file:///C:/Users/Hp/OneDrive/Desktop/ecommerce_py/frontend/index.html
+
+
+# PyStore — In-Memory E-Commerce (SDK-driven)
+
+This project moves **all business logic** into `ecommerce_sdk.py` and keeps the FastAPI app (`server.py`) **thin**.
+The browser frontend continues to call the HTTP API, but the API methods now delegate to the SDK.
+
+> **Reset on restart**: everything is stored in memory — stopping the server clears users, products, carts, and orders.
+
+## Structure
+
+ecommerce_sdk.py   # SDK: users/products/cart/orders logic & validation (no HTTP here)
+server.py          # FastAPI, CORS; each route calls into the SDK
+frontend/
+  index.html       # home with links
+  user.html        # user console (create user, add to cart, quote, buy, list orders)
+  seller.html      # seller console (create seller/product, restock, list)
+
+## Requirements
+
+- Python 3.10+
+- `pip install fastapi uvicorn pydantic`
+
+## Run
+
+uvicorn server:app --host 0.0.0.0 --port 8085 --reload
+
+Open the frontend files directly in your browser (no bundler needed):
+
+- frontend/index.html
+- frontend/user.html
+- frontend/seller.html
+
+The frontend expects the API on `http://localhost:8085`.
+
+## Example flow
+
+1. Create a seller (`seller.html`) and a product with quantity.
+2. Create a user (`user.html`) with a positive balance.
+3. List products, add some to the user's cart.
+4. Click **Quote** to see stock & affordability checks.
+5. Click **Buy** to place an order. Stock, earnings, and user balance update accordingly.
+
+## Notes
+
+- Endpoints:
+  - POST /users, GET /users, GET /users/{id}
+  - POST /sellers, GET /sellers, GET /sellers/{id}
+  - POST /products, GET /products, GET /products/{id}, POST /products/{id}/restock
+  - POST /cart/add, GET /cart/{user_id}, DELETE /cart/{user_id}
+  - POST /quote (body: {user_id})
+  - POST /buy (body: {user_id} or {user_id, items:[{product_id, quantity}]})
+  - GET /orders/{user_id}
+
+- The SDK is purposely local (no `requests`). If you *also* want a remote client SDK, keep this one as the source of truth and implement a thin HTTP client that forwards to these methods on a real server.
